@@ -11,7 +11,8 @@ name: Scorecard
     - cron: "17 4 * * 1"
   branch_protection_rule: {}
 
-permissions: read-all
+permissions:
+  contents: read
 
 jobs:
   analysis:
