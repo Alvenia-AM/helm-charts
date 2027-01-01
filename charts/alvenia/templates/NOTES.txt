@@ -1,0 +1,38 @@
+Alvenia {{ .Values.image.tag | default .Chart.AppVersion }} is installed in the namespace {{ .Release.Namespace }}.
+
+{{ if .Values.admin.existingSecret -}}
+The first platform administrator is {{ .Values.admin.name }}, unless Alvenia already had one. Its password is in the Secret {{ .Values.admin.existingSecret }}.
+{{- else -}}
+Create the first platform administrator, once; the password is typed, then Enter:
+
+  kubectl exec -i -n {{ .Release.Namespace }} deploy/{{ include "alvenia.fullname" . }}-serve -- /alvenia create-admin {{ .Values.admin.name }}
+{{- end }}
+
+{{ $hosts := list }}
+{{- if .Values.gateway.enabled }}{{ $hosts = .Values.gateway.hosts }}{{ end }}
+{{- if .Values.ingress.enabled }}{{ $hosts = concat $hosts .Values.ingress.hosts | uniq }}{{ end }}
+{{- if $hosts -}}
+Then sign in:
+{{ range $hosts }}
+  https://{{ . }}/
+{{- end }}
+{{- else -}}
+Then sign in at http://localhost:8081/ through:
+
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "alvenia.fullname" . }} 8081:{{ .Values.service.port }}
+{{- end }}
+{{- if .Values.ingress.enabled }}
+
+WARNING: Kubernetes has frozen the Ingress API and recommends Gateway instead. It has no plans to remove Ingress, but will not develop it any more: https://kubernetes.io/docs/concepts/services-networking/ingress/
+To move to Gateway API, set gateway.enabled, gateway.name and gateway.hosts.
+{{- end }}
+{{- if not .Values.persistence.enabled }}
+
+Blob stores of type file are refused, as persistence.enabled is false: declare an S3 blob store before the first repository.
+{{- end }}
+{{- if not .Values.migrations.post }}
+
+migrations.post is false: once this version is there to stay, run
+
+  kubectl exec -n {{ .Release.Namespace }} deploy/{{ include "alvenia.fullname" . }}-serve -- /alvenia migrate --post
+{{- end }}

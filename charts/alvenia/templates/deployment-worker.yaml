@@ -1,0 +1,7 @@
+{{- /*
+SPDX-License-Identifier: EUPL-1.2
+*/ -}}
+{{- $env := list
+  (dict "name" "ALVENIA_WORKER_INTERVAL" "value" .Values.worker.interval)
+  (dict "name" "ALVENIA_KEY_MAX_AGE" "value" .Values.keys.maxAge) }}
+{{- include "alvenia.deployment" (dict "root" . "component" "worker" "env" $env "replicas" 1) }}

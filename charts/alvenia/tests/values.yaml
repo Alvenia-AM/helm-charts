@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: EUPL-1.2
+keys:
+  existingSecret: alvenia-keys
+database:
+  url: postgres://alvenia@db:5432/alvenia
