@@ -1,0 +1,60 @@
+---
+# SPDX-License-Identifier: EUPL-1.2
+# A pushed tag alvenia-X.Y.Z publishes that version of the chart as an OCI artifact on GHCR, signed by cosign, with
+# its SLSA provenance. The container image it installs has its own signature and SBOM, published with Alvenia.
+name: Release
+
+"on":
+  push:
+    tags: ["alvenia-*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      REGISTRY: ghcr.io/alvenia-am/charts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e  # v5.1.0
+        with:
+          version: v4.3.3
+      - name: Check the version and its changelog
+        run: |
+          version="${GITHUB_REF_NAME#alvenia-}"
+          grep -qxF "version: $version" charts/alvenia/Chart.yaml || { echo "::error::Chart.yaml is not at version $version"; exit 1; }
+          grep -qF "## [$version]" charts/alvenia/CHANGELOG.md || { echo "::error::CHANGELOG.md has no section [$version]"; exit 1; }
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the chart
+        id: push
+        shell: bash
+        run: |
+          helm package charts/alvenia --destination "$RUNNER_TEMP"
+          helm push "$RUNNER_TEMP/$GITHUB_REF_NAME.tgz" "oci://$REGISTRY" 2>&1 | tee "$RUNNER_TEMP/push.log"
+          digest=$(sed -n 's/^Digest: //p' "$RUNNER_TEMP/push.log")
+          test -n "$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      - name: Sign the chart
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "$REGISTRY/alvenia@$DIGEST"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/alvenia
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
