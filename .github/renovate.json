@@ -18,6 +18,28 @@
 			"schedule": [
 				"before 6am on monday"
 			]
+		},
+		{
+			"description": "The appVersion of a chart carries no digest",
+			"matchDepNames": [
+				"ghcr.io/alvenia-am/alvenia"
+			],
+			"pinDigests": false
+		}
+	],
+	"customManagers": [
+		{
+			"customType": "regex",
+			"description": "The version of Alvenia a chart installs",
+			"managerFilePatterns": [
+				"/^charts/alvenia/Chart\\.yaml$/"
+			],
+			"matchStrings": [
+				"appVersion: \"?(?<currentValue>[^\\s\"]+)"
+			],
+			"depNameTemplate": "ghcr.io/alvenia-am/alvenia",
+			"datasourceTemplate": "docker",
+			"versioningTemplate": "semver"
 		}
 	]
 }
