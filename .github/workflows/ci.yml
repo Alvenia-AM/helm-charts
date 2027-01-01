@@ -1,13 +1,16 @@
 ---
 # SPDX-License-Identifier: EUPL-1.2
-# Every push and pull request: the licence of every file and the security of the workflows. Actions are pinned
-# by commit.
+# Every push and pull request: the chart linted, rendered and installed on kind, the licence of every file and the
+# security of the workflows. Actions are pinned by commit.
 name: CI
 
 "on":
   push:
     branches: [main]
   pull_request: {}
+
+env:
+  HELM_VERSION: v4.3.3
 
 permissions:
   contents: read
@@ -18,6 +21,63 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  chart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      UNITTEST: helmunittest/helm-unittest:4.3.2-1.3.0@sha256:417b0cd795f7448a0489d4434997b032074a8c89268abc35f37a334621dd224e
+      KUBECONFORM: ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e  # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      # Docker Hub limits the anonymous pulls of the runners' shared addresses; a fork, without secrets, pulls anonymously.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        continue-on-error: true
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Lint
+        run: helm lint charts/alvenia --strict -f charts/alvenia/tests/values.yaml
+      - name: Unit tests
+        run: docker run --rm -u "$(id -u)" -e HOME=/tmp -v "$PWD/charts:/apps" "$UNITTEST" alvenia
+      # Against the oldest Kubernetes the chart accepts and the latest, every optional object included.
+      - name: Kubernetes schemas
+        run: |
+          helm template alvenia charts/alvenia -f charts/alvenia/tests/values.yaml --set serve.autoscaling.enabled=true --set ingress.enabled=true --set 'ingress.hosts={repo.example.org}' > "$RUNNER_TEMP/chart.yaml"
+          oldest=$(sed -n 's/^kubeVersion: ">=\(.*\)-0"$/\1/p' charts/alvenia/Chart.yaml)
+          test -n "$oldest"
+          for version in "$oldest" 1.37.0; do
+            docker run --rm -i "$KUBECONFORM" -strict -summary -kubernetes-version "$version" < "$RUNNER_TEMP/chart.yaml"
+          done
+
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # The tags give the previous release, from which the chart is upgraded.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e  # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376  # v1.15.2
+        with:
+          version: v0.33.0
+          install_only: true
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        continue-on-error: true
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Install, use and upgrade
+        run: test/install.sh
+
   licences:
     runs-on: ubuntu-latest
     timeout-minutes: 10
