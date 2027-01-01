@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: EUPL-1.2
+apiVersion: v2
+name: alvenia
+description: European artifact repository manager, an alternative to Sonatype Nexus and JFrog Artifactory
+type: application
+version: 0.1.0
+appVersion: 0.1.0-rc.3
+# The preStop sleep of the pods is a native action from 1.30.
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/Alvenia-AM/alvenia
+sources:
+  - https://github.com/Alvenia-AM/helm-charts
+  - https://github.com/Alvenia-AM/alvenia
+keywords:
+  - artifact-repository
+  - registry
+  - docker
+  - helm
+  - maven
+  - npm
+maintainers:
+  - name: SOBER-IT
+    url: https://github.com/Alvenia-AM
+annotations:
+  artifacthub.io/license: EUPL-1.2

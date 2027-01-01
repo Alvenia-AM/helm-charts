@@ -1,0 +1,15 @@
+{{- /*
+SPDX-License-Identifier: EUPL-1.2
+*/ -}}
+{{- $database := include "alvenia.databaseSecretName" . }}
+{{- include "alvenia.hookJob" (dict "root" . "name" "migrate-pre" "args" (list "migrate" "--pre") "hook" "pre-install,pre-upgrade" "weight" 0 "backoffLimit" 3 "databaseSecret" (printf "%s-hook" $database)) }}
+{{- if .Values.migrations.post }}
+---
+{{- /* Refused while an instance of the previous version runs: the retries, 10 seconds then twice longer each time, outlast the rollout. */}}
+{{ include "alvenia.hookJob" (dict "root" . "name" "migrate-post" "args" (list "migrate" "--post") "hook" "post-install,post-upgrade" "weight" 0 "backoffLimit" 6 "databaseSecret" $database) }}
+{{- end }}
+{{- if .Values.admin.existingSecret }}
+---
+{{- /* On upgrades too: the Secret may be given after the installation. Does nothing once an administrator exists. */}}
+{{ include "alvenia.hookJob" (dict "root" . "name" "create-admin" "args" (list "create-admin" "--password-file" "/etc/alvenia/admin/password" "--if-none" .Values.admin.name) "hook" "post-install,post-upgrade" "weight" 1 "backoffLimit" 3 "databaseSecret" $database "adminPassword" true) }}
+{{- end }}

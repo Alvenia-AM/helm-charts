@@ -1,0 +1,72 @@
+{{- /*
+SPDX-License-Identifier: EUPL-1.2
+*/ -}}
+{{- with .Values.gateway }}
+{{- if .enabled }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "alvenia.fullname" $ }}
+  labels:
+    {{- include "alvenia.labels" $ | nindent 4 }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+    {{- if .listenerSet.enabled }}
+    - group: gateway.networking.k8s.io
+      kind: ListenerSet
+      name: {{ include "alvenia.fullname" $ }}
+    {{- else }}
+    - name: {{ .name }}
+      {{- with .namespace }}
+      namespace: {{ . }}
+      {{- end }}
+      {{- with .sectionName }}
+      sectionName: {{ . }}
+      {{- end }}
+    {{- end }}
+  hostnames:
+    {{- toYaml .hosts | nindent 4 }}
+  rules:
+    - backendRefs:
+        - name: {{ include "alvenia.fullname" $ }}
+          port: {{ $.Values.service.port }}
+      {{- with .timeouts }}
+      timeouts:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- if .listenerSet.enabled }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: {{ include "alvenia.fullname" $ }}
+  labels:
+    {{- include "alvenia.labels" $ | nindent 4 }}
+  {{- with .listenerSet.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRef:
+    name: {{ .name }}
+    {{- with .namespace }}
+    namespace: {{ . }}
+    {{- end }}
+  listeners:
+    {{- $listenerSet := .listenerSet }}
+    {{- range $index, $host := .hosts }}
+    - name: https-{{ $index }}
+      hostname: {{ $host | quote }}
+      port: {{ $listenerSet.port }}
+      protocol: HTTPS
+      tls:
+        certificateRefs:
+          - name: {{ $listenerSet.tlsSecret }}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

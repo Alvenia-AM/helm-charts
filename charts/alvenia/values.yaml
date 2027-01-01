@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: EUPL-1.2
+
+image:
+  repository: ghcr.io/alvenia-am/alvenia
+  # Defaults to the appVersion of the chart; a digest can follow, such as 1.2.3@sha256:...
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# PostgreSQL is not part of this chart. Give either a Secret holding the connection string, or the string itself.
+database:
+  # Secret of the namespace, and its key: for CloudNativePG, <cluster>-app and uri.
+  existingSecret: ""
+  existingSecretKey: url
+  # postgres://user:password@host:5432/alvenia, kept in a Secret the chart creates. Ignored with existingSecret.
+  url: ""
+
+# Required: the Secret holding the master keys (kek-1) and index keys (index-1) that seal values at rest. The chart
+# never generates it: without these keys, the sealed values of the database are lost. See the README.
+keys:
+  existingSecret: ""
+  # Age past which the worker renews an organization key or a data key.
+  maxAge: 8760h
+
+# First platform administrator, created after an installation or an upgrade when Alvenia has none yet. Without a Secret,
+# create it by hand: the notes of the installation give the command.
+admin:
+  name: admin
+  # Secret holding the password, and its key.
+  existingSecret: ""
+  existingSecretKey: password
+
+# Ceiling of the upload limit of every repository, such as 2GiB; empty sets none.
+maxUpload: ""
+
+# Internal networks the proxy repositories may reach, such as 10.0.0.0/8.
+proxyAllowNetworks: []
+
+# Volume of the blob stores of type file. Disabled, only S3 blob stores can be created.
+persistence:
+  enabled: true
+  # Claim to use instead of the one the chart creates; accessMode and size must describe it.
+  existingClaim: ""
+  # Empty uses the default storage class of the cluster.
+  storageClass: ""
+  # ReadWriteOnce keeps every pod on one node and stops them before an upgrade; ReadWriteMany does neither.
+  accessMode: ReadWriteOnce
+  size: 50Gi
+
+# The repositories, the API and the web interface.
+serve:
+  # Several instances need an S3 blob store or a ReadWriteMany volume to run on several nodes.
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 80
+  # Every upload is written whole to /tmp before it is stored, and so is what the proxies download: by default on the
+  # disk of the node, without a limit.
+  tmp:
+    # Size past which Kubernetes evicts the pod, such as 20Gi: above the largest uploads expected at the same time.
+    sizeLimit: ""
+    # Volume source used instead, such as {ephemeral: {volumeClaimTemplate: {spec: ...}}}; sizeLimit is then ignored.
+    volume: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+# The cleanup passes and the renewal of the keys: a single instance.
+worker:
+  # Time between two passes.
+  interval: 1h
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+
+migrations:
+  # Applies the post-migrations after each upgrade: the previous version cannot run any more afterwards. Disable it to
+  # keep a way back, then run `alvenia migrate --post` by hand.
+  post: true
+  # Of the migration Jobs, and of the Job creating the administrator.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+# The web interface needs HTTPS: its session cookie is never sent over plain HTTP.
+
+# An HTTPRoute attached to a Gateway of the cluster. Needs the Gateway API and its controller.
+gateway:
+  enabled: false
+  # The Gateway, its namespace when it is not that of the release, and optionally one of its listeners.
+  name: ""
+  namespace: ""
+  sectionName: ""
+  # Host names, such as repo.example.org.
+  hosts: []
+  annotations: {}
+  # The timeouts field of the route, such as {request: 0s} to set none, where the controller supports it.
+  timeouts: {}
+  # Adds the HTTPS listeners of the hosts to the Gateway, with a certificate of the namespace of the release. Needs
+  # Gateway API 1.5, and a Gateway whose allowedListeners accepts this namespace; sectionName is then ignored.
+  listenerSet:
+    enabled: false
+    port: 443
+    # Secret of type kubernetes.io/tls covering every host.
+    tlsSecret: ""
+    annotations: {}
+
+# Kubernetes has frozen the Ingress API and recommends Gateway instead, without plans to remove Ingress:
+# https://kubernetes.io/docs/concepts/services-networking/ingress/
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Host names, such as repo.example.org.
+  hosts: []
+  # Entries of the Ingress tls field: {secretName, hosts}.
+  tls: []
+
+# Environment variables added to serve and worker, such as HTTPS_PROXY.
+extraEnv: []
+
+podAnnotations: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+nodeSelector: {}
+tolerations: []
+affinity: {}

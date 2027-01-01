@@ -1,0 +1,17 @@
+{{- /*
+SPDX-License-Identifier: EUPL-1.2
+*/ -}}
+# One pod at a time: a drain leaves the other instances running, and is not blocked when there is only one.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "alvenia.fullname" . }}-serve
+  labels:
+    {{- include "alvenia.labels" . | nindent 4 }}
+    app.kubernetes.io/component: serve
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "alvenia.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: serve

@@ -1,0 +1,9 @@
+{{- /*
+SPDX-License-Identifier: EUPL-1.2
+*/ -}}
+{{- $env := list
+  (dict "name" "ALVENIA_FILE_BLOB_STORES" "value" (toString .Values.persistence.enabled))
+  (dict "name" "ALVENIA_MAX_UPLOAD" "value" .Values.maxUpload)
+  (dict "name" "ALVENIA_PROXY_ALLOW_NETWORKS" "value" (join "," .Values.proxyAllowNetworks)) }}
+{{- $replicas := ternary nil .Values.serve.replicaCount .Values.serve.autoscaling.enabled }}
+{{- include "alvenia.deployment" (dict "root" . "component" "serve" "env" $env "replicas" $replicas) }}

@@ -1,0 +1,467 @@
+# SPDX-License-Identifier: EUPL-1.2
+suite: chart
+release:
+  name: demo
+values:
+  - values.yaml
+tests:
+  - it: refuses an installation without the sealing keys
+    set:
+      keys.existingSecret: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: set keys.existingSecret
+
+  - it: refuses an installation without a database
+    template: templates/secret-database.yaml
+    set:
+      database.url: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: set database.existingSecret or database.url
+
+  - it: reads the database from a given Secret and creates none
+    set:
+      database.existingSecret: pg-app
+      database.existingSecretKey: uri
+    asserts:
+      - template: templates/secret-database.yaml
+        hasDocuments:
+          count: 0
+      - template: templates/deployment-serve.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALVENIA_DATABASE_URL
+            valueFrom:
+              secretKeyRef:
+                name: pg-app
+                key: uri
+
+  - it: gives the pre-migrations a Secret that exists before the release
+    asserts:
+      - template: templates/secret-database.yaml
+        documentSelector:
+          path: metadata.name
+          value: demo-alvenia-database-hook
+        isSubset:
+          path: metadata.annotations
+          content:
+            helm.sh/hook: pre-install,pre-upgrade
+            helm.sh/hook-weight: "-1"
+      - template: templates/jobs.yaml
+        documentSelector:
+          path: metadata.name
+          value: demo-alvenia-migrate-pre
+        isSubset:
+          path: metadata.annotations
+          content:
+            helm.sh/hook: pre-install,pre-upgrade
+            helm.sh/hook-weight: "0"
+      - template: templates/jobs.yaml
+        documentSelector:
+          path: metadata.name
+          value: demo-alvenia-migrate-pre
+        equal:
+          path: spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name
+          value: demo-alvenia-database-hook
+      - template: templates/jobs.yaml
+        documentSelector:
+          path: metadata.name
+          value: demo-alvenia-migrate-post
+        equal:
+          path: spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name
+          value: demo-alvenia-database
+
+  - it: creates no administrator without the Secret of its password
+    template: templates/jobs.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  - it: creates the first administrator after the migrations, from the key of its Secret
+    template: templates/jobs.yaml
+    documentSelector:
+      path: metadata.name
+      value: demo-alvenia-create-admin
+    set:
+      admin.name: root
+      admin.existingSecret: alvenia-admin
+      admin.existingSecretKey: pass
+    asserts:
+      - isSubset:
+          path: metadata.annotations
+          content:
+            helm.sh/hook: post-install,post-upgrade
+            helm.sh/hook-weight: "1"
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: [create-admin, --password-file, /etc/alvenia/admin/password, --if-none, root]
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: admin
+            mountPath: /etc/alvenia/admin
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: admin
+            secret:
+              secretName: alvenia-admin
+              items:
+                - key: pass
+                  path: password
+              defaultMode: 0440
+
+  - it: gives the migrations the resources of the values
+    template: templates/jobs.yaml
+    set:
+      migrations.resources.limits.memory: 256Mi
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+
+  - it: leaves the post-migrations to the operator when asked
+    template: templates/jobs.yaml
+    set:
+      migrations.post: false
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: [migrate, --pre]
+
+  - it: keeps every pod of a ReadWriteOnce volume on one node, and replaces them without overlap
+    templates:
+      - templates/deployment-serve.yaml
+      - templates/deployment-worker.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.template.spec.affinity.podAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey
+          value: kubernetes.io/hostname
+
+  - it: lets the pods of a ReadWriteMany volume run anywhere, the serve ones preferring a node each
+    set:
+      persistence.accessMode: ReadWriteMany
+    asserts:
+      - template: templates/deployment-serve.yaml
+        notExists:
+          path: spec.strategy
+      - template: templates/deployment-worker.yaml
+        notExists:
+          path: spec.strategy
+      - template: templates/deployment-serve.yaml
+        equal:
+          path: spec.template.spec.affinity
+          value:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: alvenia
+                        app.kubernetes.io/instance: demo
+                        app.kubernetes.io/component: serve
+      - template: templates/deployment-worker.yaml
+        notExists:
+          path: spec.template.spec.affinity
+
+  - it: keeps the temporary files on the node, without a limit, by default
+    templates:
+      - templates/deployment-serve.yaml
+      - templates/deployment-worker.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+
+  - it: limits the temporary files of serve
+    template: templates/deployment-serve.yaml
+    set:
+      serve.tmp.sizeLimit: 20Gi
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 20Gi
+
+  - it: writes the temporary files of serve to the volume of the values
+    template: templates/deployment-serve.yaml
+    set:
+      serve.tmp.sizeLimit: 20Gi
+      serve.tmp.volume:
+        ephemeral:
+          volumeClaimTemplate:
+            spec:
+              accessModes: [ReadWriteOnce]
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            ephemeral:
+              volumeClaimTemplate:
+                spec:
+                  accessModes: [ReadWriteOnce]
+
+  - it: adds the affinity of the values to the one a ReadWriteOnce volume requires
+    template: templates/deployment-serve.yaml
+    set:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms: []
+    asserts:
+      - exists:
+          path: spec.template.spec.affinity.podAffinity
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+
+  - it: tells Alvenia to refuse file blob stores when no volume would keep them
+    set:
+      persistence.enabled: false
+    asserts:
+      - template: templates/pvc.yaml
+        hasDocuments:
+          count: 0
+      - template: templates/deployment-serve.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALVENIA_FILE_BLOB_STORES
+            value: "false"
+      - template: templates/deployment-worker.yaml
+        notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: blobs
+          any: true
+
+  - it: keeps the artifacts when the release is uninstalled
+    template: templates/pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: mounts a given claim instead of creating one
+    set:
+      persistence.existingClaim: artifacts
+    asserts:
+      - template: templates/pvc.yaml
+        hasDocuments:
+          count: 0
+      - template: templates/deployment-worker.yaml
+        contains:
+          path: spec.template.spec.volumes
+          content:
+            name: blobs
+            persistentVolumeClaim:
+              claimName: artifacts
+
+  - it: stops serve at zero replicas
+    template: templates/deployment-serve.yaml
+    set:
+      serve.replicaCount: 0
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 0
+
+  - it: leaves the number of instances to the autoscaler
+    set:
+      serve.autoscaling.enabled: true
+      serve.replicaCount: 3
+    asserts:
+      - template: templates/deployment-serve.yaml
+        notExists:
+          path: spec.replicas
+      - template: templates/hpa.yaml
+        equal:
+          path: spec.scaleTargetRef.name
+          value: demo-alvenia-serve
+
+  - it: runs every pod without privileges
+    templates:
+      - templates/deployment-serve.yaml
+      - templates/deployment-worker.yaml
+      - templates/jobs.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+
+  - it: sends the Service to serve only, never to the worker
+    template: templates/service.yaml
+    asserts:
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: serve
+
+  - it: attaches the route to a listener of the Gateway
+    template: templates/gateway.yaml
+    set:
+      gateway.enabled: true
+      gateway.name: public
+      gateway.namespace: infra
+      gateway.sectionName: https
+      gateway.hosts: [repo.example.org]
+      gateway.timeouts.request: 0s
+      service.port: 8080
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: spec
+          value:
+            parentRefs:
+              - name: public
+                namespace: infra
+                sectionName: https
+            hostnames: [repo.example.org]
+            rules:
+              - backendRefs:
+                  - name: demo-alvenia
+                    port: 8080
+                timeouts:
+                  request: 0s
+
+  - it: attaches the route to the listeners the release adds to the Gateway
+    template: templates/gateway.yaml
+    set:
+      gateway.enabled: true
+      gateway.name: public
+      gateway.namespace: infra
+      gateway.hosts: [repo.example.org, docker.example.org]
+      gateway.listenerSet.enabled: true
+      gateway.listenerSet.tlsSecret: certificate
+    asserts:
+      - documentSelector:
+          path: kind
+          value: HTTPRoute
+        equal:
+          path: spec.parentRefs
+          value:
+            - group: gateway.networking.k8s.io
+              kind: ListenerSet
+              name: demo-alvenia
+      - documentSelector:
+          path: kind
+          value: ListenerSet
+        equal:
+          path: spec
+          value:
+            parentRef:
+              name: public
+              namespace: infra
+            listeners:
+              - name: https-0
+                hostname: repo.example.org
+                port: 443
+                protocol: HTTPS
+                tls:
+                  certificateRefs:
+                    - name: certificate
+              - name: https-1
+                hostname: docker.example.org
+                port: 443
+                protocol: HTTPS
+                tls:
+                  certificateRefs:
+                    - name: certificate
+
+  - it: refuses a route without a Gateway
+    template: templates/gateway.yaml
+    set:
+      gateway.enabled: true
+      gateway.hosts: [repo.example.org]
+    asserts:
+      - failedTemplate:
+          errorPattern: "/gateway/name.*minLength"
+
+  - it: refuses a route without a host
+    template: templates/gateway.yaml
+    set:
+      gateway.enabled: true
+      gateway.name: public
+    asserts:
+      - failedTemplate:
+          errorPattern: "/gateway/hosts.*minItems"
+
+  - it: refuses listeners without a certificate
+    template: templates/gateway.yaml
+    set:
+      gateway.enabled: true
+      gateway.name: public
+      gateway.hosts: [repo.example.org]
+      gateway.listenerSet.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "/gateway/listenerSet/tlsSecret.*minLength"
+
+  - it: says that Kubernetes recommends Gateway over the Ingress asked for
+    template: templates/NOTES.txt
+    set:
+      ingress.enabled: true
+      ingress.hosts: [repo.example.org]
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: Kubernetes has frozen the Ingress API and recommends Gateway instead"
+
+  - it: says nothing of Ingress when it is not used
+    template: templates/NOTES.txt
+    asserts:
+      - notMatchRegexRaw:
+          pattern: Ingress
+
+  - it: refuses an Ingress with an empty list of hosts
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "/ingress/hosts.*minItems"
+
+  - it: refuses an Ingress whose list of hosts is removed
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.hosts: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "/ingress.*missing property 'hosts'"
+
+  - it: refuses an unknown value
+    template: templates/service.yaml
+    set:
+      persistance.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: persistance

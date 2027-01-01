@@ -4,7 +4,11 @@
 
 Official Helm charts of [Alvenia](https://github.com/Alvenia-AM/alvenia), the European artifact repository manager: it stores, proxies and serves build artifacts and packages, as an alternative to Sonatype Nexus and JFrog Artifactory.
 
-**No chart is published yet.** The first one, `alvenia`, is being written; until it is released, [run the container image](https://github.com/Alvenia-AM/alvenia#running-it).
+| Chart                     | Installs                                                             |
+|---------------------------|----------------------------------------------------------------------|
+| [alvenia](charts/alvenia) | Alvenia: `serve`, `worker` and the schema migrations of each upgrade |
+
+**No version is published yet**: until then, install the chart from a clone of this repository.
 
 ## Where to ask
 
