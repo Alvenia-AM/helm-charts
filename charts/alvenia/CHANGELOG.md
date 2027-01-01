@@ -5,6 +5,8 @@ Every notable change of the chart is listed here, newest first, in the format of
 
 ## [Unreleased]
 
+## [0.1.0-rc.1] - 2027-01-02
+
 ### Added
 
 - First version of the chart: `serve` and `worker`, the two steps of the schema migrations run by hooks, an optional Job creating the first administrator, a volume or S3 for the artifacts, an HTTPRoute with an optional ListenerSet, or an Ingress, autoscaling of `serve` and a disruption budget.
