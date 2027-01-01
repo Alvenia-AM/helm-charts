@@ -1,6 +1,6 @@
 # Alvenia Helm charts
 
-[![CI](https://github.com/Alvenia-AM/helm-charts/actions/workflows/ci.yml/badge.svg)](https://github.com/Alvenia-AM/helm-charts/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Alvenia-AM/helm-charts/badge)](https://scorecard.dev/viewer/?uri=github.com/Alvenia-AM/helm-charts) [![License: EUPL-1.2](https://img.shields.io/badge/license-EUPL--1.2-blue)](LICENSE) [![CLA assistant](https://cla-assistant.io/readme/badge/Alvenia-AM/helm-charts)](https://cla-assistant.io/Alvenia-AM/helm-charts)
+[![CI](https://github.com/Alvenia-AM/helm-charts/actions/workflows/ci.yml/badge.svg)](https://github.com/Alvenia-AM/helm-charts/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Alvenia-AM/helm-charts/badge)](https://scorecard.dev/viewer/?uri=github.com/Alvenia-AM/helm-charts) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/19155/badge)](https://www.bestpractices.dev/projects/19155) [![License: EUPL-1.2](https://img.shields.io/badge/license-EUPL--1.2-blue)](LICENSE) [![CLA assistant](https://cla-assistant.io/readme/badge/Alvenia-AM/helm-charts)](https://cla-assistant.io/Alvenia-AM/helm-charts)
 
 Official Helm charts of [Alvenia](https://github.com/Alvenia-AM/alvenia), the European artifact repository manager: it stores, proxies and serves build artifacts and packages, as an alternative to Sonatype Nexus and JFrog Artifactory.
 
