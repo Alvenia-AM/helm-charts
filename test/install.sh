@@ -70,7 +70,7 @@ server="postgres://postgres:$password@$(docker inspect -f '{{.NetworkSettings.Ne
 
 # The chart of the last release, or this one when none exists yet: its hooks then run a second time.
 previous=$CHART
-tag=$(git for-each-ref --count=1 --sort=-version:refname --format='%(refname:short)' 'refs/tags/alvenia-*')
+tag=$(git -c versionsort.suffix=-rc for-each-ref --count=1 --sort=-version:refname --format='%(refname:short)' 'refs/tags/alvenia-*')
 if [[ -n "$tag" ]]; then
 	git archive "$tag" "$CHART" | tar x -C "$work"
 	previous=$work/$CHART
