@@ -1,0 +1,10 @@
+---
+# SPDX-License-Identifier: EUPL-1.2
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/Alvenia-AM/helm-charts/security/advisories/new
+    about: Privately, never in a public issue.
+  - name: Bug or idea about Alvenia itself
+    url: https://github.com/Alvenia-AM/alvenia/issues/new/choose
+    about: Formats, API and web interface are followed in Alvenia's own repository.

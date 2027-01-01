@@ -1,0 +1,50 @@
+---
+# SPDX-License-Identifier: EUPL-1.2
+name: Bug report
+description: A chart does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: A vulnerability is never reported here; see .github/SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Chart and version
+      description: The CHART column of `helm list`.
+    validations:
+      required: true
+  - type: input
+    id: cluster
+    attributes:
+      label: Kubernetes and Helm versions
+      description: The output of `kubectl version` and `helm version --short`, and the distribution (kind, k3s, OpenShift, a managed offer).
+    validations:
+      required: true
+  - type: textarea
+    id: values
+    attributes:
+      label: Values
+      description: The output of `helm get values <release>`, with secrets removed.
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands you ran, and whether it is an installation or an upgrade, from which version.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant lines of `kubectl describe` and `kubectl logs`, with secrets removed.
+      render: text
