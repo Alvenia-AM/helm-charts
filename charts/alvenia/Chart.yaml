@@ -3,7 +3,7 @@ apiVersion: v2
 name: alvenia
 description: European artifact repository manager, an alternative to Sonatype Nexus and JFrog Artifactory
 type: application
-version: 0.1.0
+version: 0.1.0-rc.1
 appVersion: 0.1.0-rc.3
 # The preStop sleep of the pods is a native action from 1.30.
 kubeVersion: ">=1.30.0-0"

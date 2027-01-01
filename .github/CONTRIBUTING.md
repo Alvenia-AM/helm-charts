@@ -30,4 +30,4 @@ The charts are published under the [EUPL-1.2](../LICENSE), and Alvenia is also o
 
 ## Releasing a chart
 
-In a pull request, set `version` in `Chart.yaml` and rename `[Unreleased]` to that version in `CHANGELOG.md`. Once merged, push the tag `alvenia-<version>`: the chart is published on `ghcr.io/alvenia-am/charts`, signed by cosign.
+In a pull request, set `version` in `Chart.yaml` and rename `[Unreleased]` to that version in `CHANGELOG.md`. Once merged, push the tag `alvenia-<version>`: the chart is published on `ghcr.io/alvenia-am/charts`, signed by cosign. A release candidate, such as `1.2.0-rc.1`, is published the same way, but Helm does not install it unless asked to.
